@@ -70,9 +70,12 @@
     $$('[data-reveal]', group).forEach((el, i) => el.style.setProperty('--i', i % 6));
   });
   $$('.bin').forEach((bin) => $$('.tool', bin).forEach((t, i) => t.style.setProperty('--i', i)));
+  $$('.corp-table tbody tr').forEach((t, i) => t.style.setProperty('--i', i));
+  $$('.flow li').forEach((t, i) => t.style.setProperty('--i', i));
+  $$('.matrix-grid .m').forEach((t, i) => t.style.setProperty('--i', i));
 
   /* ---------- reveal on scroll ---------- */
-  const revealTargets = $$('[data-reveal],[data-split],.bin,.tl li,[data-count]');
+  const revealTargets = $$('[data-reveal],[data-split],.bin,.tl li,[data-count],.table-wrap,.flow,.matrix');
   const reveal = (el) => {
     el.classList.add('is-in');
     if (el.hasAttribute('data-count')) countUp(el);
@@ -252,6 +255,48 @@
     const begin = () => show(0, false);
     if (motionOff()) begin(); else setTimeout(begin, 950);
   }
+
+  /* ---------- terminal typing ---------- */
+  $$('[data-term]').forEach((term) => {
+    const lines = $$('span', term);
+    const full = lines.map((l) => l.textContent);
+    const err = $('.t-err', term);
+    let run = 0, inView = false;
+    const showAll = () => { lines.forEach((l, k) => { l.textContent = full[k]; }); err?.classList.add('struck'); };
+    const wait = (ms, id) => new Promise((res, rej) => setTimeout(() => (id === run ? res() : rej()), ms));
+    const play = async () => {
+      const id = ++run;
+      if (motionOff() || !inView) { showAll(); return; }
+      try {
+        while (id === run) {
+          lines.forEach((l) => { l.textContent = ''; });
+          err?.classList.remove('struck');
+          for (let k = 0; k < lines.length; k++) {
+            const l = lines[k], text = full[k];
+            const typed = /^(\$|>>>)/.test(text);
+            const caret = document.createElement('i');
+            caret.className = 'caret';
+            if (typed) {
+              for (let c = 1; c <= text.length; c++) { l.textContent = text.slice(0, c); l.append(caret); await wait(c < 4 ? 60 : 32, id); }
+              await wait(380, id);
+              l.textContent = text;
+            } else {
+              await wait(220, id);
+              l.textContent = text;
+              if (l.classList.contains('t-ok')) err?.classList.add('struck');
+              await wait(420, id);
+            }
+          }
+          await wait(3200, id);
+        }
+      } catch (e) { /* cancelled */ }
+    };
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((en) => { inView = en[0].isIntersecting; if (inView) play(); else { run++; showAll(); } }, { threshold: 0.3 }).observe(term);
+    } else showAll();
+    document.addEventListener('motionchange', () => { run++; if (motionOff()) showAll(); else if (inView) play(); });
+    showAll();
+  });
 
   /* ---------- hero parallax ---------- */
   const hero = $('.hero');
